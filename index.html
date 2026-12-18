@@ -1,0 +1,1793 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+<title>転がりりんご - 下北沢チェイス</title>
+<meta name="description" content="下北沢の急坂を転がるりんご（へたなし）で追っ手から逃げる3Dゲーム">
+<style>
+  :root{
+    --bg:#d89c6a; --fg:#1d1d1d; --sub:#4a4a4a; --panel:#ffffff;
+    /* 下北沢の夕暮れ空とアスファルト */
+    --sky:#d89c6a; --road:#3d3f42; --road-dark:#2b2d30;
+    --sidewalk:#8f8c86;
+    --apple-red:#c81d25; --apple-light:#ff4d4d;
+    --fence:#555555;
+    /* NPCカラー（茶色の肌・紺シャツ・白短パン・黒髪） */
+    --skin:#8c5838; --shirt:#1b2a4a; --pants:#f2f2f2; --hair:#141210; --shoe:#2e2e2e;
+    --rock:#787a7e; --bark:#5c4532; --wood:#b59469; --straw:#c93a3a; --gorse:#2d4a26; --gorse-light:#4e7535; --gorse-flower:#efc72c;
+    --trail:#ffcccc;
+    --result-bg:#1a1c20; --result-fg:#ffffff; --result-accent:#ff4d4d; --result-accent-fg:#ffffff;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;overflow:hidden}
+  body{
+    background:var(--bg); color:var(--fg);
+    font-family:"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic","Noto Sans JP",system-ui,sans-serif;
+    touch-action:manipulation;
+    -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;
+  }
+  #game{position:fixed;inset:0}
+  canvas{display:block;touch-action:none}
+  .hidden{display:none !important}
+  #joy{position:absolute;left:0;top:0;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;
+    background:rgba(255,255,255,.22);border:2px solid rgba(255,255,255,.7);pointer-events:none}
+  #knob{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px 0 0 -26px;border-radius:50%;background:rgba(255,255,255,.9)}
+  #hud{
+    position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 16px);text-align:center;
+    font-size:36px;font-weight:900;font-variant-numeric:tabular-nums;pointer-events:none;
+    color:#fff;text-shadow:0 3px 8px rgba(0,0,0,0.65);letter-spacing:1px;
+  }
+  #best-hud{
+    position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 58px);text-align:center;
+    font-size:13px;font-weight:700;pointer-events:none;
+    color:rgba(255,255,255,0.9);text-shadow:0 2px 4px rgba(0,0,0,0.6);
+  }
+  /* カスタム結果ダイアログ */
+  dialog.result{
+    border:none;border-radius:20px;padding:28px 32px;min-width:280px;max-width:90vw;
+    background:var(--result-bg);color:var(--result-fg);text-align:center;
+    box-shadow:0 20px 50px rgba(0,0,0,0.6);
+  }
+  dialog.result::backdrop{background:rgba(0,0,0,0.55);backdrop-filter:blur(4px)}
+  .result-label{font-size:14px;opacity:0.75;margin:0 0 4px;font-weight:700}
+  .result-value{font-size:48px;font-weight:900;margin:0;line-height:1.1;color:#ffd23f}
+  .result-best{font-size:14px;margin:8px 0 22px;opacity:0.85}
+  .result-btns{display:flex;gap:12px;justify-content:center}
+  .result-btns button{
+    flex:1;padding:14px 20px;border:none;border-radius:12px;font-size:16px;font-weight:800;
+    cursor:pointer;transition:transform .1s, opacity .15s;
+  }
+  .result-btns button:active{transform:scale(0.96)}
+  #retry{background:var(--result-accent);color:var(--result-accent-fg)}
+  #share{background:rgba(255,255,255,0.16);color:#fff}
+  #toast{
+    position:fixed;bottom:24px;left:50%;transform:translateX(-50%);
+    background:rgba(0,0,0,0.85);color:#fff;padding:10px 20px;border-radius:999px;
+    font-size:14px;font-weight:700;pointer-events:none;opacity:0;transition:opacity .25s;z-index:100;
+  }
+  #toast.show{opacity:1}
+  /* 遊び方ボタン＆モーダル */
+  .howto-btn{
+    position:absolute;left:16px;top:calc(env(safe-area-inset-top,0px) + 16px);
+    background:rgba(0,0,0,0.45);color:#fff;border:1px solid rgba(255,255,255,0.4);
+    border-radius:999px;padding:8px 14px;font-size:13px;font-weight:700;cursor:pointer;
+    backdrop-filter:blur(4px);z-index:10;
+  }
+  dialog.howto{
+    border:none;border-radius:18px;padding:24px;max-width:420px;width:90vw;
+    background:#1a1c20;color:#fff;box-shadow:0 20px 50px rgba(0,0,0,0.6);line-height:1.6;
+  }
+  dialog.howto::backdrop{background:rgba(0,0,0,0.55);backdrop-filter:blur(4px)}
+  dialog.howto h2{font-size:18px;margin:14px 0 6px;color:#ffd23f}
+  dialog.howto h2:first-child{margin-top:0}
+  dialog.howto p{font-size:14px;margin:0 0 8px;opacity:0.9}
+  #howto-close{
+    width:100%;margin-top:16px;padding:12px;border:none;border-radius:10px;
+    background:#ff4d4d;color:#fff;font-size:15px;font-weight:800;cursor:pointer;
+  }
+</style>
+</head>
+<body>
+<div id="game">
+  <button id="howto-open" class="howto-btn" type="button">遊び方</button>
+  <div id="hud">0 m</div>
+  <div id="best-hud">BEST: 0 m</div>
+  <div id="joy" class="hidden" aria-hidden="true"><div id="knob"></div></div>
+
+  <dialog id="result" class="result">
+    <p class="result-label">下北沢の坂を逃げた距離</p>
+    <p class="result-value" id="dist" aria-live="polite">0 m</p>
+    <p class="result-best" id="best-text">自己ベスト: 0 m</p>
+    <div class="result-btns">
+      <button id="share" type="button">共有</button>
+      <button id="retry" type="button">もう一回</button>
+    </div>
+  </dialog>
+
+  <dialog id="howto" class="howto">
+    <h2>遊び方</h2>
+    <p>下北沢の急坂を転がり落ちる「へたなしりんご」を操って、後ろから猛ダッシュで追いかけてくる先輩たちから逃げるゲームです。100m進むごとに追っ手が1人ずつ増えます。</p>
+    <h2>操作</h2>
+    <p>画面のどこかに指を置くとジョイスティックが出ます。左右で移動、上で加速、下でブレーキ。PCは矢印キーまたはWASDキーで操作できます。</p>
+    <h2>コツ</h2>
+    <p>ガードレール内のカラーコーン、ダンボール、コンクリート塊などの障害物を使うと、追っ手がつまずいて転ぶことがあります！</p>
+    <button id="howto-close" type="button">閉じる</button>
+  </dialog>
+
+  <div id="toast">コピーしました</div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const frac = x => x - Math.floor(x);
+  const smooth = t => t * t * (3 - 2 * t);
+  const TAU = Math.PI * 2;
+
+  function showToast(msg){
+    const t = $('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 2200);
+  }
+
+  // ---------- 定数 ----------
+  const SLOPE = 0.9;
+  const G = 9.8;
+  const G_ALONG = G * Math.sin(Math.atan(SLOPE));
+  const DRAG = 0.073;
+  const TURN_COST = 0.1;
+  const APPLE_R = 0.30;             // りんごの半径（m）
+  const VX_MAX = 4.6;
+  const LAT_ACC = 22;
+  const BOUNCE = 0.32;
+  const BOUNCE_MIN = 1.2;
+  const TILT_KICK = 0.35;
+  const TILT_SPRING = 30;
+  const TILT_DAMP = 4;
+  const TILT_DRIFT = 2.5;
+  const HALF_W = 8;
+  const XLIM = HALF_W - APPLE_R - 0.15;
+  const JOY_R = 50;
+  const JOY_DEAD = 0.12;
+  const PUSH_ACC = 0.65;
+  const BRAKE_ACC = 6;
+  const AIR_CONTROL = 0.65;
+
+  // 追いかける人（野獣先輩）
+  const CH_START = 6;
+  const CH_MAX = 12;
+  const CH_ADD_EVERY = 100;
+  const START_DELAY = 1.0;
+  const START_GRACE = 2.0;
+  const RUN_MAX0 = 10.4;
+  const RUN_MAX_GROW = 0.001;
+  const GAIN0 = 1.3;
+  const GAIN_GROW = 0.0005;
+  const CATCHUP_DIST = 10;
+  const CATCHUP = 3;
+  const RUN_ACC = 7;
+  const CH_VX = 3.2;
+  const SPEED_VAR = 0.3;
+  const DIVE_RANGE = 3.0;
+  const DIVE_BACK = 0.5;
+  const DIVE_DX = 2.2;
+  const DIVE_FRONT = 2.0;
+  const FRONT_WALK = 1.5;
+  const FRONT_TURN_V = 2;
+  const TURN_RATE = 10;
+  const WINDUP = 0.2;
+  const DIVE_T = 0.42;
+  const DIVE_REACH = 0.9;
+  const DIVE_SPIN = 2.2;
+  const AIM = 0.7;
+  const CATCH_MARGIN = 0.03;
+  const GRAB_RANGE = 0.25;
+  const GRAB_PULL = 0.3;
+  const HOLD_PULL = 0.2;
+  const CATCH_WINDOW = DIVE_T + 0.35;
+  const CATCH_HEIGHT = 0.8;
+  const RAG_MIN = 1.0;
+  const RAG_MAX = 2.6;
+  const RAG_STILL = 2.5;
+  const GETUP_T = 0.6;
+  const COOLDOWN = 0.8;
+  const RESPAWN_BEHIND = 30;
+  const SPAWN_BEHIND = 22;
+  const OVER_DELAY = 2.2;
+  const SLOW_SCALE = 0.25;
+  const ZOOM_SPEED = 3;
+  const ZOOM_BACK = 3.0;
+  const ZOOM_UP = 1.8;
+  const ZOOM_SIDE = 1.3;
+
+  // ラグドール
+  const RAG_ITER = 8;
+  const RAG_DAMP = 0.999;
+  const RAG_MU = 0.85;
+  const RUN_DUTY = 0.28;
+  const THIGH = 0.43, SHIN = 0.43;
+  const UPARM = 0.29, FOREARM = 0.27;
+  const FOOT_H = 0.07;
+
+  // 障害物
+  const OB_BAND = 4;
+  const OB_START = 24;
+  const OB_RATE0 = 0.6;
+  const OB_RATE_GROW = 1 / 500;
+  const OB_RATE_MAX = 1;
+  const OB_SECOND = 1 / 600;
+  const OB_KIND = [['rock', 0.3], ['bush', 0.25], ['log', 0.25], ['bale', 0.2]];
+  const OB_AHEAD = 90;
+  const OB_BEHIND = 30;
+  const ROCK_VARIANTS = 5;
+  const BUSH_VARIANTS = 3;
+  const BUSH_SPIKES = 280;
+  const BUSH_FLOWERS = 40;
+  const OB_BOUNCE = 0.35;
+  const OB_LOSS = 0.8;
+  const BUSH_DRAG = 6;
+  const BUSH_RUN = 0.55;
+  const TRIP_MARGIN = 0.25;
+  const TRIP_SPIN = 3.5;
+  const TRIP_HOP = 1.0;
+  const TRIP_COOL = 1.0;
+  const AVOID_LOOK = 6;
+  const SKILL_MIN = 0.3, SKILL_MAX = 0.9;
+
+  const STEP = 1 / 120;
+
+  // トレイル
+  const TRAIL_SPEED = 9.0;
+  const TRAIL_FADE = 0.6;
+  const TRAIL_N = 36;
+  const TRAIL_STEP = 0.15;
+  const TRAIL_ALPHA = 0.55;
+  const TRAIL_TAPER = 0.6;
+
+  // 地形・下北沢の町並み
+  const CHUNK_LEN = 25;
+  const CHUNK_SEG_S = 50;
+  const TERRAIN_HALF = 22;
+  const TERRAIN_SEG_X = 66;
+  const CHUNK_COUNT = 5;
+  const CHUNK_BEHIND = 20;
+  const ROAD_TILE = 4;
+  const POST_GAP = 3.0;
+  const BLDG_GAP = 7.5;
+  const FOG_NEAR = 32, FOG_FAR = 78;
+  const SHADOW_SIZE = 14;
+
+  // カメラ
+  const CAM_BACK = 8;
+  const CAM_UP = 5;
+  const CAM_LOOK = -1.5;
+  const CAM_FOLLOW_X = 0.75;
+  const CAM_HFOV = 60;
+  const CAM_VFOV_MAX = 65;
+
+  // ---------- 地形の形 ----------
+  function bump(x, s){
+    return 0.42 * Math.sin(0.28 * s + 1.4 * Math.sin(0.043 * s)) * (0.75 + 0.25 * Math.sin(0.32 * x + 0.11 * s))
+         + 0.10 * Math.sin(0.83 * s + 0.6 * x + 2.0)
+         + 0.06 * Math.sin(1.37 * s - 0.9 * x + 0.5)
+         + 0.08 * Math.sin(0.23 * x - 0.17 * s)
+         + 0.02 * Math.sin(2.1 * s + 1.7 * x);
+  }
+  const ground = (x, s) => -SLOPE * s + bump(x, s);
+  const EPS = 0.04;
+  const slopeS = (x, s) => (bump(x, s + EPS) - bump(x, s - EPS)) / (2 * EPS) - SLOPE;
+  const slopeX = (x, s) => (bump(x + EPS, s) - bump(x - EPS, s)) / (2 * EPS);
+
+  // ---------- 状態 ----------
+  let game = 'playing';
+  let S0 = 0;
+  let overT = 0;
+  const stick = { x:0, y:0 };
+  let activeN = 0;
+  let shownDist = -1;
+  let maxDist = 0;
+  let bestDist = 0;
+  const apple = { s:0, x:0, y:0, v:0, vx:0, vy:0, rot:0, tilt:0, tiltV:0, grounded:true, held:null, part:0, hold:[0, 0, 0] };
+  const keys = { left:false, right:false, up:false, down:false };
+
+  // ---------- three.js ----------
+  const renderer = new THREE.WebGLRenderer({ antialias:true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.outputEncoding = THREE.sRGBEncoding;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  $('game').prepend(renderer.domElement);
+  const cv = renderer.domElement;
+  const lin = c => new THREE.Color(c).convertSRGBToLinear();
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(css('--sky'));
+  scene.fog = new THREE.Fog(new THREE.Color(css('--sky')), FOG_NEAR, FOG_FAR);
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 200);
+
+  // 下北沢の夕暮れライティング
+  scene.add(new THREE.HemisphereLight(lin('#ffd9b3'), lin('#4a4340'), 0.85));
+  const sun = new THREE.DirectionalLight(lin('#ffdfbe'), 1.6);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left:-SHADOW_SIZE, right:SHADOW_SIZE, top:SHADOW_SIZE, bottom:-SHADOW_SIZE, near:1, far:60 });
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.03;
+  scene.add(sun, sun.target);
+
+  const UP = new THREE.Vector3(0, 1, 0);
+  const rel = (out, s, x, y) => out.set(x, y + SLOPE * S0, -(s - S0));
+
+  // ---------- テクスチャ ----------
+  function rand(seed){ let t = seed >>> 0; return () => { t = (t + 0x6D2B79F5) >>> 0; let r = Math.imul(t ^ (t >>> 15), 1 | t); r ^= r + Math.imul(r ^ (r >>> 7), 61 | r); return ((r ^ (r >>> 14)) >>> 0) / 4294967296; }; }
+  function tileNoise(S, cells, rnd){
+    const g = new Float32Array(cells * cells).map(() => rnd());
+    const out = new Float32Array(S * S);
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++){
+      const fx = x / S * cells, fy = y / S * cells;
+      const x0 = Math.floor(fx), y0 = Math.floor(fy), tx = smooth(fx - x0), ty = smooth(fy - y0);
+      const a = g[(y0 % cells) * cells + x0 % cells], b = g[(y0 % cells) * cells + (x0 + 1) % cells];
+      const c = g[((y0 + 1) % cells) * cells + x0 % cells], d = g[((y0 + 1) % cells) * cells + (x0 + 1) % cells];
+      out[y * S + x] = lerp(lerp(a, b, tx), lerp(c, d, tx), ty);
+    }
+    return out;
+  }
+  function canvasTex(S, H, fn){
+    const c = document.createElement('canvas'); c.width = S; c.height = H;
+    const g = c.getContext('2d'), img = g.createImageData(S, H);
+    fn(img.data);
+    g.putImageData(img, 0, 0);
+    const t = new THREE.CanvasTexture(c);
+    t.encoding = THREE.sRGBEncoding;
+    return t;
+  }
+
+  // 下北沢のアスファルト＋白線テクスチャ
+  function roadTexture(){
+    const S = 256, rnd = rand(101);
+    const c = document.createElement('canvas'); c.width = S; c.height = S;
+    const g = c.getContext('2d');
+    const img = g.createImageData(S, S);
+    const n1 = tileNoise(S, 8, rnd), n2 = tileNoise(S, 32, rnd);
+    for (let i = 0; i < S * S; i++){
+      const v = 0.8 + 0.25 * n1[i] + 0.18 * n2[i] + (rnd() - 0.5) * 0.14;
+      img.data[i * 4]     = Math.round(clamp(62 * v, 0, 255));
+      img.data[i * 4 + 1] = Math.round(clamp(64 * v, 0, 255));
+      img.data[i * 4 + 2] = Math.round(clamp(68 * v, 0, 255));
+      img.data[i * 4 + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+    // 道路の破線（中央付近）と端の側溝ライン
+    g.fillStyle = 'rgba(235, 235, 230, 0.72)';
+    g.fillRect(S / 2 - 4, 24, 8, 96);
+    g.fillRect(S / 2 - 4, 152, 8, 80);
+    // 少し汚れた横断ラインやマンホール感
+    g.fillStyle = 'rgba(255, 255, 255, 0.12)';
+    g.fillRect(0, 0, 8, S);
+    g.fillRect(S - 8, 0, 8, S);
+    const t = new THREE.CanvasTexture(c);
+    t.encoding = THREE.sRGBEncoding;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    return t;
+  }
+
+  // りんごの皮（真っ赤で縦にうっすら筋と蜜の点々があるテクスチャ）
+  function appleTexture(){
+    const S = 256, H = 256, rnd = rand(77);
+    const c = document.createElement('canvas'); c.width = S; c.height = H;
+    const g = c.getContext('2d');
+    const grad = g.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0, '#a3111a');
+    grad.addColorStop(0.2, '#d42027');
+    grad.addColorStop(0.55, '#e8312a');
+    grad.addColorStop(0.88, '#c71d22');
+    grad.addColorStop(1, '#8c1419');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, S, H);
+    // 縦の自然な縞模様
+    for (let x = 0; x < S; x += 2){
+      g.fillStyle = `rgba(255, 190, 120, ${0.03 + rnd() * 0.08})`;
+      g.fillRect(x, 0, 1 + rnd() * 2, H);
+    }
+    // りんご表面の細かい点々（果点）
+    for (let i = 0; i < 650; i++){
+      const px = rnd() * S, py = rnd() * H;
+      g.fillStyle = `rgba(255, 235, 175, ${0.2 + rnd() * 0.35})`;
+      g.beginPath();
+      g.arc(px, py, 0.7 + rnd() * 1.1, 0, TAU);
+      g.fill();
+    }
+    // くぼみ部分（へたなしの上下）の陰影
+    const topGrad = g.createLinearGradient(0, 0, 0, 28);
+    topGrad.addColorStop(0, 'rgba(65, 25, 10, 0.65)');
+    topGrad.addColorStop(1, 'rgba(65, 25, 10, 0)');
+    g.fillStyle = topGrad;
+    g.fillRect(0, 0, S, 28);
+
+    const botGrad = g.createLinearGradient(0, H - 24, 0, H);
+    botGrad.addColorStop(0, 'rgba(55, 20, 10, 0)');
+    botGrad.addColorStop(1, 'rgba(55, 20, 10, 0.55)');
+    g.fillStyle = botGrad;
+    g.fillRect(0, H - 24, S, 24);
+
+    const t = new THREE.CanvasTexture(c);
+    t.encoding = THREE.sRGBEncoding;
+    return t;
+  }
+
+  // NPC（野獣先輩）の顔テクスチャ
+  function beastFaceTexture(){
+    const S = 256;
+    const c = document.createElement('canvas'); c.width = S; c.height = S;
+    const g = c.getContext('2d');
+    // 茶色の肌ベース
+    g.fillStyle = '#8c5838';
+    g.fillRect(0, 0, S, S);
+    // 後頭部〜髪の生え際（テクスチャの端側）
+    g.fillStyle = '#141210';
+    g.fillRect(0, 0, S, 62);
+    // 特徴的な太い眉毛（正面は u=0.5 付近）
+    g.fillStyle = '#181412';
+    g.beginPath();
+    g.roundRect(78, 86, 40, 11, 4);
+    g.roundRect(138, 86, 40, 11, 4);
+    g.fill();
+    // 少し細めで力の入った目
+    g.fillStyle = '#ffffff';
+    g.fillRect(86, 108, 28, 10);
+    g.fillRect(142, 108, 28, 10);
+    g.fillStyle = '#1a120d';
+    g.beginPath();
+    g.arc(100, 113, 5, 0, TAU);
+    g.arc(156, 113, 5, 0, TAU);
+    g.fill();
+    // 鼻の陰影
+    g.fillStyle = 'rgba(130, 75, 45, 0.45)';
+    g.beginPath();
+    g.moveTo(128, 114);
+    g.lineTo(120, 146);
+    g.lineTo(136, 146);
+    g.fill();
+    // 口を大きく開けた迫真の表情
+    g.fillStyle = '#471212';
+    g.beginPath();
+    g.ellipse(128, 178, 28, 18, 0, 0, TAU);
+    g.fill();
+    // 歯
+    g.fillStyle = '#f2ede4';
+    g.fillRect(108, 162, 40, 8);
+    // ほうれい線
+    g.strokeStyle = 'rgba(110, 62, 38, 0.55)';
+    g.lineWidth = 3;
+    g.beginPath();
+    g.moveTo(114, 142); g.quadraticCurveTo(92, 160, 88, 188);
+    g.moveTo(142, 142); g.quadraticCurveTo(164, 160, 168, 188);
+    g.stroke();
+
+    const t = new THREE.CanvasTexture(c);
+    t.encoding = THREE.sRGBEncoding;
+    return t;
+  }
+
+  // 下北沢のビル壁面（窓と看板風ディテール）
+  function buildingTexture(baseColor, accentColor, seed){
+    const S = 256, H = 512, rnd = rand(seed);
+    const c = document.createElement('canvas'); c.width = S; c.height = H;
+    const g = c.getContext('2d');
+    g.fillStyle = baseColor;
+    g.fillRect(0, 0, S, H);
+    // 細かいコンクリートのざらつき
+    for (let i = 0; i < 400; i++){
+      g.fillStyle = rnd() > 0.5 ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.05)';
+      g.fillRect(rnd() * S, rnd() * H, 12 + rnd() * 20, 4 + rnd() * 10);
+    }
+    // 窓グリッド（明かりが点いている窓と暗い窓）
+    const cols = 4, rows = 7;
+    const wx = 18, wy = 24, ww = 38, wh = 44, gx = 56, gy = 66;
+    for (let r = 0; r < rows; r++){
+      for (let col = 0; col < cols; col++){
+        const lit = rnd() > 0.52;
+        g.fillStyle = lit ? (rnd() > 0.3 ? '#ffe1a8' : '#b8e0ff') : '#252932';
+        g.fillRect(wx + col * gx, wy + r * gy, ww, wh);
+        g.strokeStyle = '#33363c';
+        g.lineWidth = 3;
+        g.strokeRect(wx + col * gx, wy + r * gy, ww, wh);
+      }
+    }
+    // 1階の店舗シャッター・オーニング
+    g.fillStyle = accentColor;
+    g.fillRect(0, H - 72, S, 18);
+    g.fillStyle = '#2d2f33';
+    g.fillRect(14, H - 54, S - 28, 54);
+    const t = new THREE.CanvasTexture(c);
+    t.encoding = THREE.sRGBEncoding;
+    return t;
+  }
+
+  // 下北沢の商店看板テクスチャ
+  function signTexture(text, bg, fg){
+    const c = document.createElement('canvas'); c.width = 256; c.height = 96;
+    const g = c.getContext('2d');
+    g.fillStyle = bg;
+    g.fillRect(0, 0, 256, 96);
+    g.strokeStyle = '#ffffff';
+    g.lineWidth = 6;
+    g.strokeRect(4, 4, 248, 88);
+    g.fillStyle = fg;
+    g.font = '900 42px "Hiragino Sans", sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(text, 128, 50);
+    const t = new THREE.CanvasTexture(c);
+    t.encoding = THREE.sRGBEncoding;
+    return t;
+  }
+
+  // ---------- 地形（下北沢の坂道アスファルト＆歩道） ----------
+  const NX = TERRAIN_SEG_X, NS = CHUNK_SEG_S, VN = (NX + 1) * (NS + 1);
+  const terrainIdx = [];
+  for (let j = 0; j < NS; j++) for (let i = 0; i < NX; i++){
+    const a = j * (NX + 1) + i, b = a + NX + 1, c = a + 1, d = b + 1;
+    terrainIdx.push(a, c, b, c, d, b);
+  }
+  const terrainMat = new THREE.MeshStandardMaterial({ map:roadTexture(), vertexColors:true, roughness:0.88, metalness:0.05 });
+  const chunks = [];
+  for (let k = 0; k < CHUNK_COUNT; k++){
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(VN * 3), 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(VN * 3), 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(VN * 3), 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(VN * 2), 2));
+    geo.setIndex(terrainIdx);
+    const mesh = new THREE.Mesh(geo, terrainMat);
+    mesh.frustumCulled = false;
+    mesh.receiveShadow = true;
+    scene.add(mesh);
+    chunks.push({ mesh, k:null });
+  }
+  function buildChunk(ch, k){
+    ch.k = k;
+    const s0 = k * CHUNK_LEN;
+    const uv0 = (((s0 % 100) + 100) % 100) / ROAD_TILE;
+    const geo = ch.mesh.geometry;
+    const p = geo.attributes.position.array, n = geo.attributes.normal.array;
+    const col = geo.attributes.color.array, uv = geo.attributes.uv.array;
+    let q = 0, u = 0;
+    for (let j = 0; j <= NS; j++){
+      const s = s0 + j * CHUNK_LEN / NS;
+      for (let i = 0; i <= NX; i++){
+        const x = -TERRAIN_HALF + i * 2 * TERRAIN_HALF / NX;
+        // 歩道部分をほんの少し持ち上げる
+        const sidewalkLift = Math.abs(x) > HALF_W + 0.15 ? 0.16 : 0;
+        p[q] = x; p[q + 1] = bump(x, s) - SLOPE * (s - s0) + sidewalkLift; p[q + 2] = -(s - s0);
+        const gx = slopeX(x, s), gs = slopeS(x, s), L = Math.hypot(gx, 1, gs);
+        n[q] = -gx / L; n[q + 1] = 1 / L; n[q + 2] = gs / L;
+        // 道路は濃いアスファルト、歩道は明るめのコンクリートグレー
+        const isSidewalk = Math.abs(x) > HALF_W;
+        const shade = isSidewalk ? 1.25 : (0.88 + 0.08 * Math.sin(x * 0.7 + s * 0.25));
+        col[q] = col[q + 1] = col[q + 2] = shade;
+        uv[u] = (x + HALF_W) / (HALF_W * 2);
+        uv[u + 1] = uv0 + (s - s0) / ROAD_TILE;
+        q += 3; u += 2;
+      }
+    }
+    for (const a of ['position', 'normal', 'color', 'uv']) geo.attributes[a].needsUpdate = true;
+  }
+  function updateChunks(){
+    const k0 = Math.floor((S0 - CHUNK_BEHIND) / CHUNK_LEN);
+    for (const ch of chunks) if (ch.k === null || ch.k < k0 || ch.k >= k0 + CHUNK_COUNT) ch.k = null;
+    for (let k = k0; k < k0 + CHUNK_COUNT; k++){
+      if (!chunks.some(ch => ch.k === k)) buildChunk(chunks.find(ch => ch.k === null), k);
+    }
+    for (const ch of chunks){
+      const s0 = ch.k * CHUNK_LEN;
+      ch.mesh.position.set(0, -SLOPE * (s0 - S0), -(s0 - S0));
+    }
+  }
+
+  // ---------- ガードレール ----------
+  const NPOST = Math.ceil(CHUNK_COUNT * CHUNK_LEN / POST_GAP) + 1;
+  const railMat = new THREE.MeshStandardMaterial({ color:lin('#d8dce0'), roughness:0.45, metalness:0.35 });
+  const postMat = new THREE.MeshStandardMaterial({ color:lin('#7b8085'), roughness:0.65, metalness:0.25 });
+  const posts = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.06, 0.06, 0.9, 8), postMat, NPOST * 2);
+  const rails = new THREE.InstancedMesh(new THREE.BoxGeometry(0.08, 0.26, 1), railMat, NPOST * 2);
+  for (const m of [posts, rails]){ m.frustumCulled = false; m.castShadow = m.receiveShadow = true; }
+  scene.add(posts, rails);
+  const dummy = new THREE.Object3D();
+  function updateFence(){
+    const n0 = Math.floor((S0 - CHUNK_BEHIND) / POST_GAP);
+    let pi = 0, ri = 0;
+    for (let n = n0; n < n0 + NPOST; n++){
+      const s1 = n * POST_GAP, s2 = s1 + POST_GAP;
+      for (const side of [-1, 1]){
+        const x = side * (HALF_W + 0.12);
+        const y1 = ground(x, s1), y2 = ground(x, s2);
+        rel(dummy.position, s1, x, y1 + 0.45);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        posts.setMatrixAt(pi++, dummy.matrix);
+
+        rel(dummy.position, (s1 + s2) / 2, x, (y1 + y2) / 2 + 0.65);
+        dummy.rotation.set(Math.atan2(y2 - y1, s2 - s1), 0, 0);
+        dummy.scale.set(1, 1, Math.hypot(POST_GAP, y2 - y1));
+        dummy.updateMatrix();
+        rails.setMatrixAt(ri++, dummy.matrix);
+      }
+    }
+    posts.instanceMatrix.needsUpdate = true;
+    rails.instanceMatrix.needsUpdate = true;
+  }
+
+  // ---------- 下北沢の町並み（雑居ビル・看板・電柱） ----------
+  const NBLDG = Math.ceil(CHUNK_COUNT * CHUNK_LEN / BLDG_GAP) + 2;
+  const bldgMats = [
+    new THREE.MeshStandardMaterial({ map:buildingTexture('#c9bfb4', '#c93a3a', 1), roughness:0.88 }),
+    new THREE.MeshStandardMaterial({ map:buildingTexture('#9fa8b0', '#2f5fbf', 2), roughness:0.88 }),
+    new THREE.MeshStandardMaterial({ map:buildingTexture('#bfa38c', '#e07a2c', 3), roughness:0.88 }),
+    new THREE.MeshStandardMaterial({ map:buildingTexture('#b4b8b0', '#2d6e4e', 4), roughness:0.88 }),
+    new THREE.MeshStandardMaterial({ map:buildingTexture('#8c827e', '#80344b', 5), roughness:0.88 }),
+  ];
+  const signTexts = [
+    ['下北沢', '#c81d25', '#fff'],
+    ['古着屋', '#1f3524', '#ffd23f'],
+    ['LIVE', '#161618', '#ff4d8d'],
+    ['カレー', '#d97706', '#fff'],
+    ['珈琲', '#4a2e1b', '#ffe8cc'],
+    ['本屋', '#1e3a8a', '#fff'],
+    ['音楽', '#581c87', '#e9d5ff'],
+    ['ラーメン', '#991b1b', '#fef08a'],
+  ];
+  const signMats = signTexts.map(([txt, bg, fg]) => new THREE.MeshStandardMaterial({ map:signTexture(txt, bg, fg), roughness:0.6 }));
+  const poleMat = new THREE.MeshStandardMaterial({ color:lin('#595c61'), roughness:0.85 });
+
+  const bldgMeshes = [];
+  for (let i = 0; i < NBLDG * 2; i++){
+    const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), bldgMats[i % bldgMats.length]);
+    m.castShadow = m.receiveShadow = true;
+    m.frustumCulled = false;
+    scene.add(m);
+    bldgMeshes.push(m);
+  }
+  const signMeshes = [];
+  for (let i = 0; i < NBLDG * 2; i++){
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.9, 2.2), signMats[i % signMats.length]);
+    m.frustumCulled = false;
+    scene.add(m);
+    signMeshes.push(m);
+  }
+  const poles = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.11, 0.14, 9.5, 8), poleMat, NBLDG * 2);
+  poles.frustumCulled = false;
+  poles.castShadow = true;
+  scene.add(poles);
+
+  function updateBuildings(){
+    const b0 = Math.floor((S0 - CHUNK_BEHIND) / BLDG_GAP);
+    let idx = 0, pIdx = 0;
+    for (let b = b0; b < b0 + NBLDG; b++){
+      const s = b * BLDG_GAP + BLDG_GAP * 0.5;
+      for (const side of [-1, 1]){
+        const seed = Math.abs(b * 97 + (side > 0 ? 31 : 7));
+        const r1 = frac(Math.sin(seed * 12.9898) * 43758.5453);
+        const r2 = frac(Math.sin(seed * 78.233) * 19341.123);
+        const bw = 5.5 + r1 * 2.5;
+        const bd = BLDG_GAP - 0.6;
+        const bh = 6.5 + r2 * 9.5;
+        const x = side * (HALF_W + 2.8 + bw / 2);
+        const gy = ground(x, s);
+
+        const bm = bldgMeshes[idx];
+        bm.material = bldgMats[Math.floor(r1 * bldgMats.length)];
+        bm.scale.set(bw, bh, bd);
+        rel(bm.position, s, x, gy + bh / 2 - 0.8);
+
+        // 道路側に突き出た看板
+        const sm = signMeshes[idx];
+        sm.material = signMats[(seed + Math.floor(r2 * 10)) % signMats.length];
+        rel(sm.position, s + 0.5, side * (HALF_W + 1.6), gy + 3.2 + r1 * 2.2);
+        sm.visible = r2 > 0.25;
+
+        // 電柱
+        rel(dummy.position, s - 2.2, side * (HALF_W + 0.75), ground(side * (HALF_W + 0.75), s - 2.2) + 4.4);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        poles.setMatrixAt(pIdx++, dummy.matrix);
+
+        idx++;
+      }
+    }
+    poles.instanceMatrix.needsUpdate = true;
+  }
+
+  // ---------- プレイヤー：りんご（へたなし） ----------
+  const appleGroup = new THREE.Group();
+  appleGroup.rotation.order = 'YXZ';
+  const appleSpin = new THREE.Group();
+  appleGroup.add(appleSpin);
+  {
+    // りんごらしい上下が少しくぼんだ形状を LatheGeometry で作成（へたなし）
+    const pts = [];
+    const segs = 24;
+    for (let i = 0; i <= segs; i++){
+      const t = i / segs;                       // 0=底中心, 1=上中心
+      const theta = t * Math.PI;
+      // 基本の丸み＋上側がやや広く下側がすぼまる形＋上下のへこみ
+      let r = Math.sin(theta) * (1.0 + 0.14 * Math.sin(theta * 1.15 - 0.35));
+      let y = -Math.cos(theta) * 0.92;
+      if (t < 0.14) y += (0.14 - t) * 0.65;     // 底のくぼみ
+      if (t > 0.84) y -= (t - 0.84) * 1.1;      // 上のくぼみ（へたなし）
+      pts.push(new THREE.Vector2(Math.max(0.002, r * APPLE_R), y * APPLE_R));
+    }
+    const geo = new THREE.LatheGeometry(pts, 36);
+    const mat = new THREE.MeshStandardMaterial({
+      map: appleTexture(),
+      roughness: 0.24,
+      metalness: 0.04,
+    });
+    const m = new THREE.Mesh(geo, mat);
+    m.castShadow = true;
+    appleSpin.add(m);
+  }
+  scene.add(appleGroup);
+
+  // ---------- りんごの軌跡 ----------
+  const trail = [];
+  let trailK = 0;
+  const trailGeo = new THREE.BufferGeometry();
+  trailGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TRAIL_N * 2 * 3), 3));
+  trailGeo.setAttribute('alpha', new THREE.BufferAttribute(new Float32Array(TRAIL_N * 2), 1));
+  {
+    const idx = [];
+    for (let i = 0; i < TRAIL_N - 1; i++){ const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    trailGeo.setIndex(idx);
+  }
+  const trailMesh = new THREE.Mesh(trailGeo, new THREE.ShaderMaterial({
+    uniforms:{ color:{ value:new THREE.Color(css('--trail')) } },
+    vertexShader:'attribute float alpha; varying float vA; void main(){ vA = alpha; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader:'uniform vec3 color; varying float vA; void main(){ gl_FragColor = vec4(color, vA); }',
+    transparent:true, depthWrite:false, side:THREE.DoubleSide,
+  }));
+  trailMesh.frustumCulled = false;
+  scene.add(trailMesh);
+  function recordTrail(){
+    if (apple.held) return;
+    const t = trail[0];
+    if (t && Math.hypot(apple.s - t.s, apple.x - t.x, apple.y - t.y) < TRAIL_STEP) return;
+    trail.unshift({ s:apple.s, x:apple.x, y:apple.y });
+    if (trail.length > TRAIL_N) trail.pop();
+  }
+  const _tp = Array.from({ length:TRAIL_N }, () => new THREE.Vector3());
+  const _tt = new THREE.Vector3(), _ts = new THREE.Vector3();
+  function drawTrail(dt){
+    const want = apple.held ? 0 : clamp((apple.v - TRAIL_SPEED) / TRAIL_FADE, 0, 1);
+    trailK += (want - trailK) * Math.min(1, dt * 6);
+    const n = trail.length;
+    trailMesh.visible = trailK > 0.01 && n > 1;
+    if (!trailMesh.visible) return;
+    rel(_tp[0], apple.s, apple.x, apple.y);
+    for (let i = 1; i < TRAIL_N; i++){ const p = trail[Math.min(i, n - 1)]; rel(_tp[i], p.s, p.x, p.y); }
+    const pos = trailGeo.attributes.position.array, al = trailGeo.attributes.alpha.array;
+    for (let i = 0; i < TRAIL_N; i++){
+      _tt.subVectors(_tp[Math.max(i - 1, 0)], _tp[Math.min(i + 1, TRAIL_N - 1)]);
+      _ts.crossVectors(_tt, UP);
+      const u = i / (TRAIL_N - 1);
+      if (_ts.lengthSq() > 1e-10) _ts.normalize().multiplyScalar(APPLE_R * 0.6 * (1 - TRAIL_TAPER * u));
+      else _ts.set(0, 0, 0);
+      pos[i * 6] = _tp[i].x + _ts.x; pos[i * 6 + 1] = _tp[i].y + _ts.y; pos[i * 6 + 2] = _tp[i].z + _ts.z;
+      pos[i * 6 + 3] = _tp[i].x - _ts.x; pos[i * 6 + 4] = _tp[i].y - _ts.y; pos[i * 6 + 5] = _tp[i].z - _ts.z;
+      al[i * 2] = al[i * 2 + 1] = i < n ? trailK * TRAIL_ALPHA * Math.pow(1 - u, 1.5) : 0;
+    }
+    trailGeo.attributes.position.needsUpdate = true;
+    trailGeo.attributes.alpha.needsUpdate = true;
+  }
+
+  // ---------- 障害物（町中のコンクリート・カラーコーン・丸太・植え込み） ----------
+  const obstacles = [];
+  let obSeed = 1, obNextBand = 0;
+  const h01 = n => { let t = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b); t ^= t >>> 13; t = Math.imul(t, 0xc2b2ae35); t ^= t >>> 16; return (t >>> 0) / 4294967296; };
+
+  function rockTexture(){
+    const S = 128, rnd = rand(21), c = new THREE.Color(css('--rock'));
+    const n1 = tileNoise(S, 8, rnd), n2 = tileNoise(S, 32, rnd);
+    return canvasTex(S, S, d => {
+      for (let i = 0; i < S * S; i++){
+        const k = 0.72 + 0.35 * n1[i] + 0.2 * n2[i] + (rnd() - 0.5) * 0.12;
+        d[i * 4] = Math.round(255 * clamp(c.r * k, 0, 1)); d[i * 4 + 1] = Math.round(255 * clamp(c.g * k, 0, 1));
+        d[i * 4 + 2] = Math.round(255 * clamp(c.b * k * 0.97, 0, 1)); d[i * 4 + 3] = 255;
+      }
+    });
+  }
+  function coneTexture(){
+    const S = 64, H = 64;
+    const c = document.createElement('canvas'); c.width = S; c.height = H;
+    const g = c.getContext('2d');
+    g.fillStyle = '#e03e2d';
+    g.fillRect(0, 0, S, H);
+    g.fillStyle = '#f5f5f5';
+    g.fillRect(0, 18, S, 10);
+    g.fillRect(0, 38, S, 8);
+    const t = new THREE.CanvasTexture(c);
+    t.encoding = THREE.sRGBEncoding;
+    return t;
+  }
+  function woodTexture(){
+    const S = 128, rnd = rand(23), c = new THREE.Color('#b58958');
+    const n = tileNoise(S, 16, rnd);
+    return canvasTex(S, S, d => {
+      for (let y = 0; y < S; y++) for (let x = 0; x < S; x++){
+        const k = 0.8 + 0.25 * n[y * S + x] + (rnd() - 0.5) * 0.08;
+        const i = (y * S + x) * 4;
+        d[i] = Math.round(255 * clamp(c.r * k, 0, 1)); d[i + 1] = Math.round(255 * clamp(c.g * k, 0, 1));
+        d[i + 2] = Math.round(255 * clamp(c.b * k, 0, 1)); d[i + 3] = 255;
+      }
+    });
+  }
+
+  const rockMat = new THREE.MeshStandardMaterial({ map:rockTexture(), roughness:0.95, flatShading:true });
+  const coneMat = new THREE.MeshStandardMaterial({ map:coneTexture(), roughness:0.4 });
+  const cardboardMat = new THREE.MeshStandardMaterial({ map:woodTexture(), roughness:0.9 });
+  const bushMat = new THREE.MeshStandardMaterial({ vertexColors:true, roughness:1, flatShading:true });
+
+  const rockGeos = [];
+  for (let v = 0; v < ROCK_VARIANTS; v++){
+    const rnd = rand(101 + v), g = new THREE.IcosahedronGeometry(1, 2), pos = g.attributes.position;
+    const ph = Array.from({ length:9 }, () => rnd() * TAU);
+    for (let i = 0; i < pos.count; i++){
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      const k = 1 + 0.16 * Math.sin(x * 2.1 + ph[0]) * Math.sin(y * 1.7 + ph[1]) + 0.12 * Math.sin(z * 2.6 + ph[2] + x);
+      pos.setXYZ(i, x * k, y * k, z * k);
+    }
+    g.computeVertexNormals();
+    rockGeos.push(g);
+  }
+  const logGeo = new THREE.BoxGeometry(1, 1, 1);         // 車止め・バリケード風
+  const coneGeo = new THREE.ConeGeometry(0.65, 1.0, 16).translate(0, 0.5, 0);
+
+  function mergeParts(parts){
+    let n = 0;
+    for (const p of parts) n += p.g.attributes.position.count;
+    const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3);
+    let o = 0;
+    for (const { g, c } of parts){
+      const gp = g.attributes.position, gn = g.attributes.normal;
+      for (let i = 0; i < gp.count; i++){
+        const k = (o + i) * 3, x = gp.getX(i), y = gp.getY(i), z = gp.getZ(i);
+        pos[k] = x; pos[k + 1] = y; pos[k + 2] = z;
+        nor[k] = gn.getX(i); nor[k + 1] = gn.getY(i); nor[k + 2] = gn.getZ(i);
+        const cc = typeof c === 'function' ? c(x, y, z) : c;
+        col[k] = cc.r; col[k + 1] = cc.g; col[k + 2] = cc.b;
+      }
+      o += gp.count;
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    return g;
+  }
+  function bushGeometry(seed){
+    const rnd = rand(seed);
+    const leaf = lin(css('--gorse')), leafLight = lin(css('--gorse-light')), flower = lin(css('--gorse-flower'));
+    const SQUASH = 0.6;
+    const parts = [];
+    const mound = new THREE.SphereGeometry(1, 14, 7, 0, TAU, 0, Math.PI / 2).toNonIndexed();
+    const mp = mound.attributes.position;
+    for (let i = 0; i < mp.count; i++) mp.setXYZ(i, mp.getX(i) * 0.85, mp.getY(i) * 0.85 * SQUASH, mp.getZ(i) * 0.85);
+    mound.computeVertexNormals();
+    parts.push({ g:mound, c:(x, y) => leaf.clone().multiplyScalar(0.5 + 0.5 * y / SQUASH) });
+    const cone = new THREE.ConeGeometry(1, 1, 4).translate(0, 0.5, 0).toNonIndexed();
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), dir = new THREE.Vector3();
+    for (let i = 0; i < BUSH_SPIKES; i++){
+      const a = rnd() * TAU, y = Math.pow(rnd(), 0.7) * 0.95 + 0.05, h = Math.sqrt(1 - y * y);
+      const dx = Math.cos(a) * h, dy = y, dz = Math.sin(a) * h;
+      const p = new THREE.Vector3(dx * 0.8, dy * SQUASH * 0.8, dz * 0.8);
+      dir.set(dx + (rnd() - 0.5) * 0.5, dy * 1.3 + 0.2, dz + (rnd() - 0.5) * 0.5).normalize();
+      q.setFromUnitVectors(UP, dir);
+      sc.set(0.03, 0.2 + rnd() * 0.2, 0.03);
+      m.compose(p, q, sc);
+      parts.push({ g:cone.clone().applyMatrix4(m), c:leaf.clone().lerp(leafLight, rnd()) });
+    }
+    const bud = new THREE.IcosahedronGeometry(1, 0);
+    for (let i = 0; i < BUSH_FLOWERS; i++){
+      const a = rnd() * TAU, y = Math.pow(rnd(), 0.7) * 0.95 + 0.05, h = Math.sqrt(1 - y * y);
+      const p = new THREE.Vector3(Math.cos(a) * h * 0.92, y * SQUASH * 0.95, Math.sin(a) * h * 0.92);
+      m.compose(p, q.identity(), sc.set(0.03, 0.03, 0.03));
+      parts.push({ g:bud.clone().applyMatrix4(m), c:flower });
+    }
+    return mergeParts(parts);
+  }
+  const bushGeos = Array.from({ length:BUSH_VARIANTS }, (_, v) => bushGeometry(201 + v));
+
+  const pools = { rock:[], bush:[], log:[], bale:[] };
+  function makeMesh(kind){
+    let m;
+    if (kind === 'rock') m = new THREE.Mesh(rockGeos[0], rockMat);
+    if (kind === 'log') m = new THREE.Mesh(logGeo, cardboardMat);
+    if (kind === 'bale') m = new THREE.Mesh(coneGeo, coneMat);
+    if (kind === 'bush') m = new THREE.Mesh(bushGeos[0], bushMat);
+    m.castShadow = m.receiveShadow = true;
+    scene.add(m);
+    return m;
+  }
+  function takeMesh(o){
+    const m = pools[o.kind].pop() || makeMesh(o.kind);
+    m.visible = true;
+    m.rotation.set(0, o.yaw || 0, 0);
+    if (o.kind === 'rock'){ m.geometry = rockGeos[o.shape]; m.scale.set(o.r, o.r * 0.8, o.r); }
+    if (o.kind === 'bush'){ m.geometry = bushGeos[o.shape]; m.scale.set(o.r, o.h, o.r); }
+    if (o.kind === 'log') m.scale.set(o.len, o.r * 2.2, o.r * 2.0);
+    if (o.kind === 'bale') m.scale.set(o.r * 1.1, o.h, o.r * 1.1);
+    return m;
+  }
+  function releaseMesh(o){ o.mesh.visible = false; pools[o.kind].push(o.mesh); }
+
+  function genBand(b){
+    const s0 = b * OB_BAND;
+    if (s0 < OB_START) return;
+    const rnd = rand(obSeed * 100003 + b * 7919);
+    const rate = Math.min(OB_RATE_MAX, OB_RATE0 + s0 * OB_RATE_GROW);
+    let n = rnd() < rate ? 1 : 0;
+    if (n && rnd() < s0 * OB_SECOND) n = 2;
+    for (let i = 0; i < n; i++){
+      let u = rnd(), kind = OB_KIND[0][0];
+      for (const [k, w] of OB_KIND){ if (u < w){ kind = k; break; } u -= w; }
+      const o = { kind, s:s0 + rnd() * OB_BAND, id:b * 4 + i, r:0, len:0, h:0, yaw:rnd() * TAU };
+      if (kind === 'rock'){ o.r = 0.32 + rnd() * 0.35; o.shape = Math.floor(rnd() * ROCK_VARIANTS); }
+      if (kind === 'bush'){ o.r = 0.7 + rnd() * 0.45; o.h = 0.9 + rnd() * 0.45; o.shape = Math.floor(rnd() * BUSH_VARIANTS); }
+      if (kind === 'log'){ o.r = 0.22 + rnd() * 0.08; o.len = 1.6 + rnd() * 1.8; o.yaw = 0; }
+      if (kind === 'bale'){ o.r = 0.55; o.h = 1.1; }
+      const half = (kind === 'log' ? o.len / 2 : o.r) + 0.35;
+      o.x = -HALF_W + half + rnd() * 2 * (HALF_W - half);
+      o.mesh = takeMesh(o);
+      obstacles.push(o);
+    }
+  }
+  function updateObstacles(){
+    while (obNextBand * OB_BAND < S0 + OB_AHEAD) genBand(obNextBand++);
+    for (let i = obstacles.length - 1; i >= 0; i--){
+      if (obstacles[i].s < S0 - OB_BEHIND){ releaseMesh(obstacles[i]); obstacles.splice(i, 1); }
+    }
+  }
+  function clearObstacles(){
+    for (const o of obstacles) releaseMesh(o);
+    obstacles.length = 0;
+    obNextBand = 0;
+    obSeed = Math.floor(Math.random() * 1e6);
+  }
+  function drawObstacles(){
+    for (const o of obstacles){
+      const m = o.mesh;
+      if (o.kind === 'rock') rel(m.position, o.s, o.x, ground(o.x, o.s) + o.r * 0.25);
+      if (o.kind === 'bush') rel(m.position, o.s, o.x, ground(o.x, o.s) - 0.06);
+      if (o.kind === 'bale') rel(m.position, o.s, o.x, ground(o.x, o.s) - 0.02);
+      if (o.kind === 'log'){
+        const g1 = ground(o.x - o.len / 2, o.s), g2 = ground(o.x + o.len / 2, o.s);
+        rel(m.position, o.s, o.x, (g1 + g2) / 2 + o.r * 0.9);
+        m.rotation.set(0, 0, Math.atan2(g2 - g1, o.len));
+      }
+    }
+  }
+
+  const _n = [0, 0, 0];
+  function obstacleHit(o, x, y, s, pr){
+    if (o.kind === 'rock' || o.kind === 'log'){
+      let cx = o.x, cy, R;
+      if (o.kind === 'rock'){ cy = ground(o.x, o.s) + o.r * 0.25; R = o.r * 0.9 + pr; }
+      else {
+        const x1 = o.x - o.len / 2, t = clamp((x - x1) / o.len, 0, 1);
+        cx = x1 + t * o.len;
+        cy = lerp(ground(x1, o.s), ground(x1 + o.len, o.s), t) + o.r * 0.85;
+        R = o.r + pr;
+      }
+      const dx = x - cx, dy = y - cy, ds = s - o.s, d = Math.hypot(dx, dy, ds);
+      if (d >= R || d < 1e-6) return 0;
+      _n[0] = dx / d; _n[1] = dy / d; _n[2] = ds / d;
+      return R - d;
+    }
+    if (o.kind === 'bale'){
+      const gy = ground(o.x, o.s), top = gy + o.h;
+      const dx = x - o.x, ds = s - o.s, d = Math.hypot(dx, ds) || 1e-6;
+      const side = o.r * 0.85 + pr - d, up = top + pr - y;
+      if (side <= 0 || up <= 0 || y < gy - pr) return 0;
+      if (up < side){ _n[0] = 0; _n[1] = 1; _n[2] = 0; return up; }
+      _n[0] = dx / d; _n[1] = 0; _n[2] = ds / d;
+      return side;
+    }
+    return 0;
+  }
+  const hard = o => o.kind !== 'bush';
+  const halfWidth = o => o.kind === 'log' ? o.len / 2 : o.r;
+  function obstaclesNear(x, s, range){
+    const out = [];
+    for (const o of obstacles) if (hard(o) && Math.abs(o.s - s) < range && Math.abs(o.x - x) < halfWidth(o) + range) out.push(o);
+    return out;
+  }
+  function inBush(x, s){
+    for (const o of obstacles) if (o.kind === 'bush' && Math.hypot(x - o.x, s - o.s) < o.r * 0.9) return true;
+    return false;
+  }
+  function tripTest(o, x, s){
+    if (o.kind === 'rock') return Math.hypot(x - o.x, s - o.s) < o.r * 0.9 + TRIP_MARGIN;
+    if (o.kind === 'bale') return Math.hypot(x - o.x, s - o.s) < o.r + TRIP_MARGIN;
+    if (o.kind === 'log') return Math.abs(s - o.s) < o.r + TRIP_MARGIN && Math.abs(x - o.x) < o.len / 2 + 0.15;
+    return false;
+  }
+  function avoidX(c, want, dir){
+    for (let i = 0; i < obstacles.length; i++){
+      const o = obstacles[dir > 0 ? i : obstacles.length - 1 - i];
+      const ahead = (o.s - c.s) * dir;
+      if (ahead < 0.2 || ahead > AVOID_LOOK) continue;
+      const half = halfWidth(o) + 0.55;
+      if (Math.abs(c.x - o.x) > half + 0.4 && Math.abs(want - o.x) > half) continue;
+      if (dir > 0 && h01(c.idx * 7349 + o.id * 31 + obSeed) > c.skill) continue;
+      let goLeft = want < o.x;
+      if (goLeft && o.x - half < -HALF_W + 0.5) goLeft = false;
+      if (!goLeft && o.x + half > HALF_W - 0.5) goLeft = true;
+      return goLeft ? Math.min(want, o.x - half) : Math.max(want, o.x + half);
+    }
+    return want;
+  }
+  function appleObstacles(c){
+    for (const o of obstacles){
+      if (!hard(o) || Math.abs(o.s - c.s) > 3.5) continue;
+      const d = obstacleHit(o, c.x, c.y, c.s, APPLE_R * 0.95);
+      if (d <= 0) continue;
+      c.x += _n[0] * d; c.y += _n[1] * d; c.s += _n[2] * d;
+      const vn = c.vx * _n[0] + c.vy * _n[1] + c.v * _n[2];
+      if (vn < 0){
+        c.vx -= (1 + OB_BOUNCE) * vn * _n[0];
+        c.vy -= (1 + OB_BOUNCE) * vn * _n[1];
+        c.v -= (1 + OB_BOUNCE) * vn * _n[2];
+        c.vx *= OB_LOSS; c.v *= OB_LOSS;
+        c.tiltV += (Math.random() - 0.5) * Math.abs(vn) * TILT_KICK * 4;
+        c.grounded = false;
+      }
+    }
+  }
+  function trip(c){
+    c.state = 'rag'; c.t = 0; c.canCatch = false;
+    const p = c.p, q = c.q, k = PELVIS * 3;
+    const sy = Math.sin(c.yaw), cy = Math.cos(c.yaw);
+    const wx = TRIP_SPIN * cy, ws = -TRIP_SPIN * sy;
+    for (let i = 0; i < NP; i++){
+      const ox = p[i * 3] - p[k], oy = p[i * 3 + 1] - p[k + 1], os = p[i * 3 + 2] - p[k + 2];
+      q[i * 3] -= -ws * oy * STEP;
+      q[i * 3 + 1] -= (ws * ox - wx * os + TRIP_HOP) * STEP;
+      q[i * 3 + 2] -= wx * oy * STEP;
+    }
+  }
+
+  // ---------- 人の体（ラグドール） ----------
+  const HEAD = 0, NECK = 1, PELVIS = 2, SHL = 3, SHR = 4, ELL = 5, ELR = 6, HNL = 7, HNR = 8;
+  const HPL = 9, HPR = 10, KNL = 11, KNR = 12, FTL = 13, FTR = 14, NP = 15;
+  const PART_R = [0.11, 0.06, 0.1, 0.06, 0.06, 0.05, 0.05, 0.05, 0.05, 0.07, 0.07, 0.06, 0.06, 0.05, 0.05];
+  const INV_M = [1/4, 1/5, 1/12, 1/4, 1/4, 1/1.6, 1/1.6, 1/0.6, 1/0.6, 1/6, 1/6, 1/4, 1/4, 1/1.5, 1/1.5];
+  const TORSO = [NECK, SHL, SHR, PELVIS, HPL, HPR];
+  let DIST = [];
+  const MIN_DIST = [[HPL, FTL, 0.33], [HPR, FTR, 0.33], [SHL, HNL, 0.2], [SHR, HNR, 0.2]];
+
+  function writePose(c, o, mode, k){
+    const sy = Math.sin(c.yaw), cy = Math.cos(c.yaw);
+    const Fx = sy, Fs = cy, Rx = cy, Rs = -sy;
+    const set = (i, x, y, s) => { o[i * 3] = x; o[i * 3 + 1] = y; o[i * 3 + 2] = s; };
+    const ph = c.phase;
+    const v = mode === 'run' ? Math.abs(c.v) : 0;
+    const vr = Math.min(1, v / 3);
+    let lean = 0, hipY = 0.93, twist = 0, armL = 0.1, armR = 0.1, bend = 0.3;
+    const feet = [[0, 0], [0, 0]];
+    if (mode === 'run'){
+      lean = 0.18 * Math.min(1, v / 5);
+      hipY = 0.885 - 0.035 * vr * Math.cos(4 * Math.PI * (ph - RUN_DUTY / 2));
+      twist = 0.15 * vr * Math.cos(TAU * ph);
+      armR = 0.1 + 0.75 * vr * Math.cos(TAU * ph);
+      armL = 0.1 - 0.75 * vr * Math.cos(TAU * ph);
+      bend = 0.3 + 1.2 * vr;
+      const a = clamp(v / c.freq * RUN_DUTY / 2, 0, 0.45);
+      for (let side = 0; side < 2; side++){
+        const r = frac(ph + side * 0.5);
+        if (r < RUN_DUTY){
+          feet[side][0] = a * (1 - 2 * r / RUN_DUTY);
+        } else {
+          const u = (r - RUN_DUTY) / (1 - RUN_DUTY);
+          feet[side][0] = -a + 2 * a * smooth(u) - 0.3 * vr * Math.sin(Math.PI * u);
+          feet[side][1] = (0.08 + 0.27 * Math.min(1, v / 6)) * Math.sin(Math.PI * u);
+        }
+      }
+    } else if (mode === 'crouch'){
+      lean = -0.55 * k; hipY = 0.88 - 0.18 * k; armL = armR = -0.9 * k; bend = 0.6;
+      feet[0][0] = 0.25; feet[1][0] = -0.2;
+    } else if (mode === 'reach'){
+      lean = -1.0; hipY = 0.78; armL = armR = 2.7; bend = 0.15;
+      feet[0][0] = -0.45; feet[1][0] = -0.25; feet[1][1] = 0.2;
+    } else if (mode === 'ready'){
+      lean = -0.35; hipY = 0.86; armL = -0.3; armR = 0.5; bend = 1.2;
+      feet[0][0] = 0.2; feet[1][0] = -0.25;
+    }
+    const gy = ground(c.x, c.s);
+    const px = c.x, py = gy + hipY, ps = c.s;
+    const cl = Math.cos(lean), sl = Math.sin(lean);
+    const Tx = -Fx * sl, Ty = cl, Ts = -Fs * sl;
+    const Px = Fx * cl, Py = sl, Ps = Fs * cl;
+    const ct = Math.cos(twist), st = Math.sin(twist);
+    const RhX = Rx * ct - Fx * st, RhS = Rs * ct - Fs * st;
+    const RsX = Rx * ct + Fx * st, RsS = Rs * ct + Fs * st;
+    set(PELVIS, px, py, ps);
+    set(NECK, px + Tx * 0.52, py + Ty * 0.52, ps + Ts * 0.52);
+    set(HEAD, px + Tx * 0.7 + Px * 0.03, py + Ty * 0.7 + Py * 0.03, ps + Ts * 0.7 + Ps * 0.03);
+    for (let side = 0; side < 2; side++){
+      const sg = side ? 1 : -1;
+      const S = side ? SHR : SHL, E = side ? ELR : ELL, Hn = side ? HNR : HNL;
+      const sx = px + Tx * 0.47 + RsX * 0.19 * sg, syy = py + Ty * 0.47, ss = ps + Ts * 0.47 + RsS * 0.19 * sg;
+      set(S, sx, syy, ss);
+      const th = side ? armR : armL;
+      const c1 = Math.cos(th), s1 = Math.sin(th), c2 = Math.cos(th + bend), s2 = Math.sin(th + bend);
+      const ex = sx + (-Tx * c1 + Px * s1) * UPARM + Rx * 0.03 * sg, ey = syy + (-Ty * c1 + Py * s1) * UPARM, es = ss + (-Ts * c1 + Ps * s1) * UPARM + Rs * 0.03 * sg;
+      set(E, ex, ey, es);
+      set(Hn, ex + (-Tx * c2 + Px * s2) * FOREARM, ey + (-Ty * c2 + Py * s2) * FOREARM, es + (-Ts * c2 + Ps * s2) * FOREARM);
+      const Hp = side ? HPR : HPL, Kn = side ? KNR : KNL, Ft = side ? FTR : FTL;
+      const hx = px - Tx * 0.04 + RhX * 0.1 * sg, hy = py - Ty * 0.04, hs = ps - Ts * 0.04 + RhS * 0.1 * sg;
+      set(Hp, hx, hy, hs);
+      const fx = hx + Fx * feet[side][0], fs = hs + Fs * feet[side][0];
+      let tx = fx - hx, ty = ground(fx, fs) + FOOT_H + feet[side][1] - hy, ts = fs - hs;
+      let d = Math.hypot(tx, ty, ts);
+      const maxD = THIGH + SHIN - 0.002;
+      if (d > maxD){ tx *= maxD / d; ty *= maxD / d; ts *= maxD / d; d = maxD; }
+      const nx = tx / d, ny = ty / d, ns = ts / d;
+      const along = (THIGH * THIGH - SHIN * SHIN + d * d) / (2 * d);
+      const h = Math.sqrt(Math.max(0, THIGH * THIGH - along * along));
+      let bx = Fx - nx * (Fx * nx + Fs * ns), by = -ny * (Fx * nx + Fs * ns), bs = Fs - ns * (Fx * nx + Fs * ns);
+      const bl = Math.hypot(bx, by, bs) || 1;
+      bx /= bl; by /= bl; bs /= bl;
+      set(Kn, hx + nx * along + bx * h, hy + ny * along + by * h, hs + ns * along + bs * h);
+      set(Ft, hx + tx, hy + ty, hs + ts);
+    }
+  }
+
+  {
+    const tmp = { s:0, x:0, yaw:0, phase:0, v:0, freq:1 };
+    const o = new Float64Array(NP * 3);
+    writePose(tmp, o, 'idle', 0);
+    const len = (a, b) => Math.hypot(o[a * 3] - o[b * 3], o[a * 3 + 1] - o[b * 3 + 1], o[a * 3 + 2] - o[b * 3 + 2]);
+    for (let i = 0; i < TORSO.length; i++) for (let j = i + 1; j < TORSO.length; j++) DIST.push([TORSO[i], TORSO[j], len(TORSO[i], TORSO[j])]);
+    DIST.push([HEAD, NECK, len(HEAD, NECK)], [HEAD, SHL, len(HEAD, SHL)], [HEAD, SHR, len(HEAD, SHR)]);
+    DIST.push([SHL, ELL, UPARM], [ELL, HNL, FOREARM], [SHR, ELR, UPARM], [ELR, HNR, FOREARM]);
+    DIST.push([HPL, KNL, THIGH], [KNL, FTL, SHIN], [HPR, KNR, THIGH], [KNR, FTR, SHIN]);
+  }
+
+  function solveDist(p, a, b, rest, minOnly){
+    const ia = a * 3, ib = b * 3;
+    const dx = p[ib] - p[ia], dy = p[ib + 1] - p[ia + 1], ds = p[ib + 2] - p[ia + 2];
+    const d = Math.sqrt(dx * dx + dy * dy + ds * ds) || 1e-6;
+    if (minOnly && d >= rest) return;
+    const wa = INV_M[a] / (INV_M[a] + INV_M[b]), wb = 1 - wa;
+    const f = (d - rest) / d;
+    p[ia] += dx * f * wa; p[ia + 1] += dy * f * wa; p[ia + 2] += ds * f * wa;
+    p[ib] -= dx * f * wb; p[ib + 1] -= dy * f * wb; p[ib + 2] -= ds * f * wb;
+  }
+
+  function torsoForward(p, out){
+    const rx = p[HPR * 3] - p[HPL * 3], ry = p[HPR * 3 + 1] - p[HPL * 3 + 1], rs = p[HPR * 3 + 2] - p[HPL * 3 + 2];
+    const ux = p[NECK * 3] - p[PELVIS * 3], uy = p[NECK * 3 + 1] - p[PELVIS * 3 + 1], us = p[NECK * 3 + 2] - p[PELVIS * 3 + 2];
+    let fx = ry * us - rs * uy, fy = rs * ux - rx * us, fs = rx * uy - ry * ux;
+    const l = Math.hypot(fx, fy, fs) || 1;
+    out[0] = fx / l; out[1] = fy / l; out[2] = fs / l;
+  }
+  const _f = [0, 0, 0];
+  function kneeLimit(p){
+    torsoForward(p, _f);
+    for (const [Hp, Kn, Ft] of [[HPL, KNL, FTL], [HPR, KNR, FTR]]){
+      let d = 0;
+      for (let a = 0; a < 3; a++) d += (p[Kn * 3 + a] - (p[Hp * 3 + a] + p[Ft * 3 + a]) / 2) * _f[a];
+      if (d < 0) for (let a = 0; a < 3; a++) p[Kn * 3 + a] -= _f[a] * d;
+    }
+  }
+  function reachArms(p, straight, grab){
+    const ux = p[NECK * 3] - p[PELVIS * 3], uy = p[NECK * 3 + 1] - p[PELVIS * 3 + 1], us = p[NECK * 3 + 2] - p[PELVIS * 3 + 2];
+    const ul = Math.hypot(ux, uy, us) || 1;
+    const C = [apple.x, apple.y, apple.s];
+    for (const [S, E, Hn] of [[SHL, ELL, HNL], [SHR, ELR, HNR]]){
+      if (grab && appleGap(p, Hn) < GRAB_RANGE){
+        for (let a = 0; a < 3; a++) p[Hn * 3 + a] += (C[a] - p[Hn * 3 + a]) * GRAB_PULL;
+        continue;
+      }
+      if (!straight) continue;
+      for (const [i, L] of [[E, UPARM], [Hn, UPARM + FOREARM]]){
+        for (let a = 0; a < 3; a++){
+          const t = p[S * 3 + a] + [ux, uy, us][a] / ul * L;
+          p[i * 3 + a] += (t - p[i * 3 + a]) * 0.25;
+        }
+      }
+    }
+  }
+  function holdApple(p){
+    const C = [apple.x, apple.y, apple.s];
+    for (const [S, Hn] of [[SHL, HNL], [SHR, HNR]]){
+      if (Hn === apple.part) continue;
+      for (let k = 0; k < 3; k++){
+        const d = C[k] - p[Hn * 3 + k];
+        p[Hn * 3 + k] += d * HOLD_PULL;
+      }
+    }
+  }
+
+  const _gy = new Float64Array(NP), _pen = new Float64Array(NP), _nrm = new Float64Array(NP * 3), _hasN = new Uint8Array(NP);
+  function ragStep(c, dt, reaching, grabbing){
+    const p = c.p, q = c.q, gdt = G * dt * dt;
+    for (let i = 0; i < NP * 3; i++){
+      const v = (p[i] - q[i]) * RAG_DAMP;
+      q[i] = p[i];
+      p[i] += v;
+    }
+    for (let i = 0; i < NP; i++) p[i * 3 + 1] -= gdt;
+    if (reaching || grabbing) reachArms(p, reaching, grabbing);
+    if (apple.held === c) holdApple(p);
+    for (let i = 0; i < NP; i++){ _gy[i] = ground(p[i * 3], p[i * 3 + 2]) + PART_R[i]; _pen[i] = 0; _hasN[i] = 0; }
+    const near = obstaclesNear(p[PELVIS * 3], p[PELVIS * 3 + 2], 3);
+    const lim = HALF_W - 0.1;
+    for (let it = 0; it < RAG_ITER; it++){
+      for (const [a, b, r] of DIST) solveDist(p, a, b, r, false);
+      for (const [a, b, r] of MIN_DIST) solveDist(p, a, b, r, true);
+      kneeLimit(p);
+      for (let i = 0; i < NP; i++){
+        const k = i * 3;
+        if (p[k + 1] < _gy[i]){ _pen[i] += _gy[i] - p[k + 1]; p[k + 1] = _gy[i]; }
+        for (const o of near){
+          const d = obstacleHit(o, p[k], p[k + 1], p[k + 2], PART_R[i]);
+          if (d > 0){
+            p[k] += _n[0] * d; p[k + 1] += _n[1] * d; p[k + 2] += _n[2] * d;
+            _pen[i] += d; _hasN[i] = 1; _nrm[k] = _n[0]; _nrm[k + 1] = _n[1]; _nrm[k + 2] = _n[2];
+          }
+        }
+        if (p[k] > lim){ p[k] = lim; q[k] = Math.max(q[k], lim); }
+        if (p[k] < -lim){ p[k] = -lim; q[k] = Math.min(q[k], -lim); }
+      }
+    }
+    for (let i = 0; i < NP; i++){
+      if (_pen[i] <= 0) continue;
+      const k = i * 3, x = p[k], s = p[k + 2];
+      let nx = -slopeX(x, s), ny = 1, ns = -slopeS(x, s);
+      if (_hasN[i]){ nx = _nrm[k]; ny = _nrm[k + 1]; ns = _nrm[k + 2]; }
+      const nl = Math.hypot(nx, ny, ns); nx /= nl; ny /= nl; ns /= nl;
+      let vx = p[k] - q[k], vy = p[k + 1] - q[k + 1], vs = p[k + 2] - q[k + 2];
+      const vn0 = vx * nx + vy * ny + vs * ns;
+      if (vn0 < 0){ vx -= vn0 * nx; vy -= vn0 * ny; vs -= vn0 * ns; }
+      const vn = vx * nx + vy * ny + vs * ns;
+      const tx = vx - vn * nx, ty = vy - vn * ny, ts = vs - vn * ns;
+      const tl = Math.hypot(tx, ty, ts);
+      const fr = RAG_MU * (_pen[i] + Math.max(0, -vn0));
+      const kk = tl > 1e-9 ? Math.max(0, tl - fr) / tl : 0;
+      q[k] = p[k] - (vn * nx + tx * kk); q[k + 1] = p[k + 1] - (vn * ny + ty * kk); q[k + 2] = p[k + 2] - (vn * ns + ts * kk);
+    }
+  }
+
+  // ---------- 人の見た目（野獣先輩：黒ポロシャツ＋水色ハーフパンツ＋顔テクスチャ） ----------
+  const CYL = [
+    [PELVIS, NECK, 'shirt', 0.165, 0.115], [NECK, HEAD, 'skin', 0.048, 0.048],
+    [SHL, ELL, 'shirt', 0.056, 0.056], [SHR, ELR, 'shirt', 0.056, 0.056],
+    [ELL, HNL, 'skin', 0.040, 0.040], [ELR, HNR, 'skin', 0.040, 0.040],
+    [HPL, KNL, 'pants', 0.082, 0.082], [HPR, KNR, 'pants', 0.082, 0.082],
+    [KNL, FTL, 'skin', 0.052, 0.052], [KNR, FTR, 'skin', 0.052, 0.052]
+  ];
+  // 頭部は専用の顔テクスチャ付きメッシュで描くので、SPHからは頭(skin)を除き髪・関節・手・靴を配置
+  const SPH = [
+    [PELVIS, 'pants', 0.165, 0.115, 0.115],
+    [HEAD, 'hair', 0.116, 0.095, 0.118],
+    [SHL, 'shirt', 0.066, 0.066, 0.066], [SHR, 'shirt', 0.066, 0.066, 0.066],
+    [ELL, 'skin', 0.042, 0.042, 0.042], [ELR, 'skin', 0.042, 0.042, 0.042],
+    [HNL, 'skin', 0.046, 0.05, 0.036], [HNR, 'skin', 0.046, 0.05, 0.036],
+    [KNL, 'skin', 0.058, 0.058, 0.058], [KNR, 'skin', 0.058, 0.058, 0.058],
+    [FTL, 'shoe', 0.052, 0.045, 0.125], [FTR, 'shoe', 0.052, 0.045, 0.125]
+  ];
+  const bodyMat = new THREE.MeshStandardMaterial({ roughness:0.82, metalness:0 });
+  const headMat = new THREE.MeshStandardMaterial({ map:beastFaceTexture(), roughness:0.75 });
+  const cylMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 12), bodyMat, CH_MAX * CYL.length);
+  const sphMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 16, 12), bodyMat, CH_MAX * SPH.length);
+  const headMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 18, 14), headMat, CH_MAX);
+  for (const m of [cylMesh, sphMesh, headMesh]){ m.frustumCulled = false; m.castShadow = true; m.receiveShadow = true; scene.add(m); }
+
+  const UNIFORM = {
+    skin: lin(css('--skin')),
+    shirt: lin(css('--shirt')),
+    pants: lin(css('--pants')),
+    hair: lin(css('--hair')),
+    shoe: lin(css('--shoe')),
+  };
+  const chasers = [];
+  for (let i = 0; i < CH_MAX; i++){
+    CYL.forEach((d, j) => cylMesh.setColorAt(i * CYL.length + j, UNIFORM[d[2]]));
+    SPH.forEach((d, j) => sphMesh.setColorAt(i * SPH.length + j, UNIFORM[d[1]]));
+    chasers.push({ p:new Float64Array(NP * 3), q:new Float64Array(NP * 3), a:new Float64Array(NP * 3), active:false, idx:i });
+  }
+  cylMesh.instanceColor.needsUpdate = sphMesh.instanceColor.needsUpdate = true;
+
+  // ---------- 人の動き ----------
+  function setPose(c, mode, k){
+    c.q.set(c.p);
+    writePose(c, c.p, mode, k);
+  }
+  function resetChaser(c, i, initial){
+    c.state = initial ? 'wait' : 'run';
+    c.s = initial ? -3 - (i % 2) * 1.2 : S0 - SPAWN_BEHIND - Math.random() * 4;
+    c.x = initial ? (i - (CH_START - 1) / 2) * 1.2 : clamp(apple.x + (Math.random() * 2 - 1) * 5, -HALF_W + 0.5, HALF_W - 0.5);
+    c.v = initial ? 0 : apple.v;
+    c.vx = 0; c.t = 0; c.yaw = 0; c.freq = 1.2;
+    c.cool = initial ? START_DELAY + START_GRACE : 0;
+    c.phase = Math.random();
+    c.vary = (Math.random() * 2 - 1) * SPEED_VAR;
+    c.off = (Math.random() * 2 - 1) * 3;
+    c.skill = lerp(SKILL_MIN, SKILL_MAX, Math.random());
+    c.tripCool = 0; c.canCatch = false; c.front = false;
+    writePose(c, c.p, initial ? 'ready' : 'run', 0);
+    c.q.set(c.p);
+    if (!initial){ for (let n = 0; n < NP; n++) c.q[n * 3 + 2] -= c.v * STEP; }
+  }
+
+  const appleHeight = () => apple.y - APPLE_R - ground(apple.x, apple.s);
+
+  function updateApple(dt){
+    const c = apple;
+    if (c.held){
+      const p = c.held.p, k = c.part * 3;
+      c.x = p[k] + c.hold[0]; c.s = p[k + 2] + c.hold[2];
+      c.y = Math.max(p[k + 1] + c.hold[1], ground(c.x, c.s) + APPLE_R);
+      return;
+    }
+    if (game === 'playing'){
+      const k = c.grounded ? 1 : AIR_CONTROL;
+      const { x:ix, y:iy } = input();
+      c.vx += clamp(ix * VX_MAX - c.vx, -LAT_ACC * k * dt, LAT_ACC * k * dt);
+      if (iy > 0) c.v += iy * PUSH_ACC * k * dt;
+      else if (iy < 0) c.v = Math.max(Math.min(c.v, 0), c.v + iy * BRAKE_ACC * k * dt);
+      if (c.grounded){
+        c.vx -= c.tilt * TILT_DRIFT * dt;
+        c.v -= TURN_COST * Math.abs(c.vx) * dt;
+      }
+      c.v = Math.max(-3, c.v + (G_ALONG - DRAG * c.v * Math.abs(c.v)) * dt);
+      if (appleHeight() < 0.5 && inBush(c.x, c.s)) c.v = Math.max(Math.min(c.v, 0), c.v - BUSH_DRAG * dt);
+    }
+    c.s += c.v * dt;
+    c.x += c.vx * dt;
+    if (game === 'playing') appleObstacles(c);
+    if (c.x < -XLIM){ c.x = -XLIM; c.vx = Math.max(0, c.vx); }
+    if (c.x > XLIM){ c.x = XLIM; c.vx = Math.min(0, c.vx); }
+    c.vy -= G * dt;
+    c.y += c.vy * dt;
+    const gy = ground(c.x, c.s) + APPLE_R;
+    if (c.y <= gy){
+      const gvy = slopeS(c.x, c.s) * c.v + slopeX(c.x, c.s) * c.vx;
+      const hit = gvy - c.vy;
+      if (hit > BOUNCE_MIN){
+        c.vy = gvy + hit * BOUNCE;
+        c.tiltV += (Math.random() - 0.5) * hit * TILT_KICK * 4;
+        if (game === 'playing') c.vx += (Math.random() - 0.5) * hit * 0.3;
+      } else {
+        c.vy = gvy;
+      }
+      c.y = gy;
+      c.grounded = true;
+    } else if (c.y - gy > 0.03){
+      c.grounded = false;
+    }
+    c.tiltV += (-TILT_SPRING * c.tilt - TILT_DAMP * c.tiltV) * dt;
+    c.tilt = clamp(c.tilt + c.tiltV * dt, -0.6, 0.6);
+    c.rot = (c.rot + c.v / APPLE_R * dt) % TAU;
+  }
+
+  function caught(c, part){
+    game = 'caught';
+    endJoy();
+    overT = 0;
+    apple.held = c;
+    apple.part = part;
+    for (let a = 0; a < 3; a++) apple.hold[a] = [apple.x, apple.y, apple.s][a] - c.p[part * 3 + a];
+    apple.v = apple.vx = apple.vy = 0;
+    for (const o of chasers) if (o !== c && (o.state === 'run' || o.state === 'windup' || o.state === 'wait')) o.state = 'idle';
+  }
+
+  const _ang = [0, 0, 0];
+  function appleFacing(){
+    _ang[0] = -Math.atan2(apple.vx, Math.max(apple.v, 1));
+    _ang[1] = Math.atan(slopeS(apple.x, apple.s));
+    _ang[2] = -apple.vx / VX_MAX * 0.3 + apple.tilt;
+  }
+  const CATCH_PARTS = [[HNL, 0.05], [HNR, 0.05], [ELL, 0.04], [ELR, 0.04], [SHL, 0.06], [SHR, 0.06], [HEAD, 0.11], [NECK, 0.1], [PELVIS, 0.14]];
+  function appleGap(p, i){
+    const dx = p[i * 3] - apple.x, dy = p[i * 3 + 1] - apple.y, ds = p[i * 3 + 2] - apple.s;
+    return Math.hypot(dx, dy, ds) - APPLE_R;
+  }
+
+  function launch(c){
+    c.state = 'rag'; c.t = 0; c.canCatch = true;
+    const ts = apple.s + apple.v * DIVE_T, tx = clamp(apple.x + apple.vx * DIVE_T * AIM, -HALF_W + 0.5, HALF_W - 0.5);
+    const dx = tx - c.x, ds = ts - c.s, dl = Math.hypot(dx, ds) || 1;
+    if (c.front) c.yaw = Math.atan2(dx, ds);
+    writePose(c, c.p, 'reach', 0);
+    const px = tx - dx / dl * DIVE_REACH, ps = ts - ds / dl * DIVE_REACH;
+    const p = c.p, k = PELVIS * 3;
+    const vx = (px - p[k]) / DIVE_T, vs = (ps - p[k + 2]) / DIVE_T;
+    const vy = (ground(px, ps) + 0.35 - p[k + 1]) / DIVE_T + 0.5 * G * DIVE_T;
+    const rx = ds / dl, rs = -dx / dl;
+    for (let i = 0; i < NP; i++){
+      const ox = p[i * 3] - p[k], oy = p[i * 3 + 1] - p[k + 1], os = p[i * 3 + 2] - p[k + 2];
+      const wx = DIVE_SPIN * rx, ws = DIVE_SPIN * rs;
+      const rvx = -ws * oy, rvy = ws * ox - wx * os, rvs = wx * oy;
+      c.q[i * 3] = p[i * 3] - (vx + rvx) * STEP;
+      c.q[i * 3 + 1] = p[i * 3 + 1] - (vy + rvy) * STEP;
+      c.q[i * 3 + 2] = p[i * 3 + 2] - (vs + rvs) * STEP;
+    }
+  }
+
+  function turnTo(a, b, max){
+    let d = (b - a) % TAU;
+    if (d > Math.PI) d -= TAU; else if (d < -Math.PI) d += TAU;
+    return a + clamp(d, -max, max);
+  }
+
+  function updateChaser(c, dt){
+    const behind = apple.s - c.s;
+    c.cool -= dt;
+    switch (c.state){
+      case 'wait':
+        c.t += dt;
+        setPose(c, 'ready', 0);
+        if (c.t >= START_DELAY){ c.state = 'run'; c.t = 0; }
+        break;
+      case 'run':
+      case 'windup': {
+        let target = Math.min(RUN_MAX0 + S0 * RUN_MAX_GROW, Math.max(apple.v, 3) + GAIN0 + S0 * GAIN_GROW) + c.vary;
+        if (behind > CATCHUP_DIST) target += CATCHUP;
+        if (behind < 0.4) target = Math.min(target, apple.v);
+        target = Math.max(0, target);
+        const front = c.front = behind < -DIVE_BACK;
+        if (front) target = -FRONT_WALK;
+        if (inBush(c.x, c.s)) target *= BUSH_RUN;
+        c.v += clamp(target - c.v, -RUN_ACC * dt, RUN_ACC * dt);
+        const want = avoidX(c, apple.x + c.off * clamp((behind - 2) / 8, 0, 1), c.v < 0 ? -1 : 1);
+        const tvx = clamp((want - c.x) * 3, -CH_VX, CH_VX);
+        c.vx += clamp(tvx - c.vx, -15 * dt, 15 * dt);
+        c.s += c.v * dt;
+        c.x = clamp(c.x + c.vx * dt, -HALF_W + 0.5, HALF_W - 0.5);
+        const yawTo = behind < 0 && c.v < FRONT_TURN_V ? Math.atan2(apple.x - c.x, behind) : Math.atan2(c.vx, Math.max(c.v, 1)) * 0.8;
+        c.yaw = turnTo(c.yaw, yawTo, TURN_RATE * dt);
+        c.freq = clamp(Math.abs(c.v) * 0.32, 1.2, 3.0);
+        c.phase += c.freq * dt;
+        c.tripCool -= dt;
+        if (c.tripCool <= 0 && c.v > 0 && obstacles.some(o => tripTest(o, c.x, c.s))){ trip(c); break; }
+        if (c.state === 'run'){
+          setPose(c, 'run', 0);
+          const inRange = front ? -behind - (apple.v - c.v) * (WINDUP + DIVE_T) < DIVE_FRONT : behind < DIVE_RANGE;
+          if (game === 'playing' && c.cool <= 0 && inRange &&
+              Math.abs(apple.x - c.x) < DIVE_DX && appleHeight() < CATCH_HEIGHT){
+            c.state = 'windup'; c.t = 0;
+          }
+        } else {
+          c.t += dt;
+          setPose(c, 'crouch', Math.min(1, c.t / WINDUP));
+          if (c.t >= WINDUP) launch(c);
+        }
+        break;
+      }
+      case 'rag': {
+        c.t += dt;
+        const canCatch = game === 'playing' && c.canCatch && c.t < CATCH_WINDOW && appleHeight() < CATCH_HEIGHT;
+        ragStep(c, dt, c.t < DIVE_T * 0.9 && apple.held !== c, canCatch);
+        const p = c.p, k = PELVIS * 3;
+        c.x = p[k]; c.s = p[k + 2];
+        c.v = (p[k + 2] - c.q[k + 2]) / dt;
+        if (canCatch){
+          const part = CATCH_PARTS.find(([i, pr]) => appleGap(p, i) < pr + CATCH_MARGIN);
+          if (part){ caught(c, part[0]); break; }
+        }
+        const sp = Math.hypot(p[k] - c.q[k], p[k + 1] - c.q[k + 1], p[k + 2] - c.q[k + 2]) / dt;
+        if (apple.held !== c && c.t > RAG_MIN && (sp < RAG_STILL || c.t > RAG_MAX)){
+          c.state = 'getup'; c.t = 0;
+          c.a.set(p);
+          c.s0 = c.s; c.x0 = c.x; c.g0 = ground(c.x, c.s);
+          c.v = Math.max(0, Math.min(c.v, 4)); c.vx = 0; c.yaw = 0; c.phase = 0;
+        }
+        break;
+      }
+      case 'getup': {
+        c.t += dt;
+        c.v += (3 - c.v) * Math.min(1, 3 * dt);
+        c.s += c.v * dt;
+        c.freq = clamp(c.v * 0.32, 1.2, 3.0);
+        c.phase += c.freq * dt;
+        c.q.set(c.p);
+        writePose(c, c.p, 'run', 0);
+        const k = smooth(Math.min(1, c.t / GETUP_T));
+        const dS = c.s - c.s0, dX = c.x - c.x0, dY = ground(c.x, c.s) - c.g0;
+        for (let i = 0; i < NP; i++){
+          c.p[i * 3] = lerp(c.a[i * 3] + dX, c.p[i * 3], k);
+          c.p[i * 3 + 1] = lerp(c.a[i * 3 + 1] + dY, c.p[i * 3 + 1], k);
+          c.p[i * 3 + 2] = lerp(c.a[i * 3 + 2] + dS, c.p[i * 3 + 2], k);
+        }
+        if (c.t >= GETUP_T){ c.state = game === 'playing' ? 'run' : 'idle'; c.t = 0; c.cool = COOLDOWN; c.tripCool = TRIP_COOL; }
+        break;
+      }
+      case 'idle':
+        c.v = Math.max(0, c.v - 8 * dt);
+        if (behind < 1.5 && Math.abs(apple.x - c.x) < 1) c.v = 0;
+        c.s += c.v * dt;
+        c.freq = clamp(c.v * 0.32, 1.2, 3.0);
+        c.phase += c.freq * dt;
+        setPose(c, 'run', 0);
+        break;
+    }
+    if (game === 'playing' && behind > RESPAWN_BEHIND && apple.held !== c) resetChaser(c, 0, false);
+  }
+
+  function separate(){
+    const moving = s => s === 'run' || s === 'windup' || s === 'idle';
+    for (let i = 0; i < activeN; i++) for (let j = i + 1; j < activeN; j++){
+      const a = chasers[i], b = chasers[j];
+      if (!moving(a.state) || !moving(b.state)) continue;
+      const ds = a.s - b.s, dx = a.x - b.x;
+      if (Math.abs(ds) < 0.8 && Math.abs(dx) < 0.6){
+        const push = (0.6 - Math.abs(dx)) * 0.5 * (dx >= 0 ? 1 : -1);
+        a.x = clamp(a.x + push, -HALF_W + 0.5, HALF_W - 0.5);
+        b.x = clamp(b.x - push, -HALF_W + 0.5, HALF_W - 0.5);
+      }
+    }
+  }
+
+  function step(dt){
+    updateObstacles();
+    updateApple(dt);
+    if (game === 'playing'){
+      const n = Math.min(CH_MAX, CH_START + Math.floor(apple.s / CH_ADD_EVERY));
+      while (activeN < n){
+        const c = chasers[activeN++];
+        resetChaser(c, 0, false);
+        c.active = true;
+      }
+    }
+    for (let i = 0; i < activeN; i++) updateChaser(chasers[i], dt);
+    separate();
+    if (apple.held) updateApple(dt);
+    recordTrail();
+    S0 = apple.s;
+    if (game === 'playing') maxDist = Math.max(maxDist, S0);
+  }
+
+  // ---------- 描画 ----------
+  const RP = Array.from({ length:NP }, () => new THREE.Vector3());
+  const _m = new THREE.Matrix4(), _x = new THREE.Vector3(), _y = new THREE.Vector3(), _z = new THREE.Vector3();
+  const _right = new THREE.Vector3(), _up = new THREE.Vector3(), _back = new THREE.Vector3(), _c = new THREE.Vector3();
+  function drawChaser(c, idx){
+    for (let i = 0; i < NP; i++) rel(RP[i], c.p[i * 3 + 2], c.p[i * 3], c.p[i * 3 + 1]);
+    _up.subVectors(RP[NECK], RP[PELVIS]).normalize();
+    _right.subVectors(RP[SHR], RP[SHL]).add(_c.subVectors(RP[HPR], RP[HPL]));
+    _right.addScaledVector(_up, -_right.dot(_up)).normalize();
+    _back.crossVectors(_right, _up);
+    CYL.forEach(([a, b, , ra, rb], j) => {
+      _y.subVectors(RP[b], RP[a]);
+      const len = _y.length() || 1e-4;
+      _y.divideScalar(len);
+      _x.copy(_right).addScaledVector(_y, -_right.dot(_y));
+      if (_x.lengthSq() < 1e-4) _x.copy(_back).addScaledVector(_y, -_back.dot(_y));
+      _x.normalize();
+      _z.crossVectors(_x, _y);
+      _m.makeBasis(_x.multiplyScalar(ra), _y.multiplyScalar(len), _z.multiplyScalar(rb));
+      _m.setPosition(_c.addVectors(RP[a], RP[b]).multiplyScalar(0.5));
+      cylMesh.setMatrixAt(idx * CYL.length + j, _m);
+    });
+    // 頭（顔テクスチャが前を向くように配置）
+    {
+      _c.copy(RP[HEAD]);
+      _x.copy(_right).multiplyScalar(0.11);
+      _y.copy(_up).multiplyScalar(0.12);
+      _z.copy(_back).multiplyScalar(0.11);
+      _m.makeBasis(_x, _y, _z);
+      _m.setPosition(_c);
+      headMesh.setMatrixAt(idx, _m);
+    }
+    SPH.forEach(([a, key, sx, sy, sz], j) => {
+      _c.copy(RP[a]);
+      _x.copy(_right); _y.copy(_up); _z.copy(_back);
+      if (key === 'hair'){ _c.addScaledVector(_up, 0.035).addScaledVector(_back, 0.015); }
+      if (key === 'shoe'){
+        const kn = a === FTL ? KNL : KNR;
+        _y.subVectors(RP[kn], RP[a]).normalize();
+        _z.copy(_back).addScaledVector(_y, -_back.dot(_y));
+        if (_z.lengthSq() < 1e-4) _z.copy(_up);
+        _z.normalize();
+        _x.crossVectors(_y, _z);
+        _c.addScaledVector(_z, -0.05).addScaledVector(_y, -0.03);
+      }
+      _m.makeBasis(_x.multiplyScalar(sx), _y.multiplyScalar(sy), _z.multiplyScalar(sz));
+      _m.setPosition(_c);
+      sphMesh.setMatrixAt(idx * SPH.length + j, _m);
+    });
+  }
+
+  let camX = 0, zoom = 0;
+  const _camP = new THREE.Vector3(), _camL = new THREE.Vector3(), _zP = new THREE.Vector3(), _zL = new THREE.Vector3();
+  function draw(dt){
+    updateChunks();
+    updateFence();
+    updateBuildings();
+    drawObstacles();
+
+    rel(appleGroup.position, apple.s, apple.x, apple.y);
+    if (!apple.held){
+      appleFacing();
+      appleGroup.rotation.set(_ang[1], _ang[0], _ang[2]);
+    }
+    appleSpin.rotation.x = -apple.rot;
+
+    for (let i = 0; i < activeN; i++) drawChaser(chasers[i], i);
+    cylMesh.count = activeN * CYL.length;
+    sphMesh.count = activeN * SPH.length;
+    headMesh.count = activeN;
+    cylMesh.instanceMatrix.needsUpdate = sphMesh.instanceMatrix.needsUpdate = headMesh.instanceMatrix.needsUpdate = true;
+
+    camX += (apple.x * CAM_FOLLOW_X - camX) * Math.min(1, dt * 4);
+    const camY = apple.y + SLOPE * S0 - bump(apple.x, apple.s);
+    _camP.set(camX, SLOPE * CAM_BACK + CAM_UP + camY * 0.3, CAM_BACK);
+    _camL.set(camX, -SLOPE * CAM_LOOK + camY * 0.3, -CAM_LOOK);
+    zoom += ((game === 'playing' ? 0 : 1) - zoom) * Math.min(1, dt * ZOOM_SPEED);
+    if (zoom > 0.001){
+      rel(_zL, apple.s, apple.x, apple.y);
+      _zP.set(_zL.x + ZOOM_SIDE, ground(apple.x, apple.s - ZOOM_BACK) + SLOPE * S0 + ZOOM_UP, _zL.z + ZOOM_BACK);
+      const k = smooth(zoom);
+      _camP.lerp(_zP, k);
+      _camL.lerp(_zL, k);
+    }
+    camera.position.copy(_camP);
+    camera.lookAt(_camL);
+    drawTrail(dt);
+
+    sun.target.position.set(camX, 0, -2);
+    sun.position.set(camX - 6, 16, -10);
+
+    const d = Math.floor(maxDist);
+    if (d !== shownDist){ shownDist = d; $('hud').textContent = `${d} m`; }
+
+    renderer.render(scene, camera);
+  }
+
+  let last = performance.now(), acc = 0;
+  function loop(now){
+    const dt = Math.min((now - last) / 1000, 1 / 30);
+    last = now;
+    acc += dt * (game === 'playing' ? 1 : SLOW_SCALE);
+    while (acc >= STEP){ step(STEP); acc -= STEP; }
+    if (game === 'caught'){
+      overT += dt;
+      if (overT >= OVER_DELAY) showOver();
+    }
+    draw(dt);
+    requestAnimationFrame(loop);
+  }
+
+  function reset(){
+    Object.assign(apple, { s:0, x:0, y:ground(0, 0) + APPLE_R, v:0, vx:0, vy:0, rot:0, tilt:0, tiltV:0, grounded:true, held:null, part:0 });
+    S0 = 0; maxDist = 0; camX = 0; zoom = 0; trail.length = 0; trailK = 0; overT = 0; acc = 0; shownDist = -1;
+    endJoy();
+    activeN = CH_START;
+    chasers.forEach((c, i) => {
+      resetChaser(c, i, true);
+      c.active = i < CH_START;
+    });
+    for (const ch of chunks) ch.k = null;
+    clearObstacles();
+    game = 'playing';
+    if ($('result').open) $('result').close();
+  }
+
+  function showOver(){
+    game = 'over';
+    const d = Math.floor(maxDist);
+    if (d > bestDist) bestDist = d;
+    $('dist').textContent = `${d} m`;
+    $('best-text').textContent = `自己ベスト: ${bestDist} m`;
+    $('best-hud').textContent = `BEST: ${bestDist} m`;
+    if (!$('result').open) $('result').showModal();
+  }
+
+  $('retry').addEventListener('click', reset);
+  $('share').addEventListener('click', () => {
+    const text = `下北沢の坂でへたなしりんごが ${Math.floor(maxDist)} m 逃げた！ #転がりりんご #下北沢`;
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand('copy');
+      showToast('スコアをコピーしました');
+    } catch (e) {
+      showToast('コピーに失敗しました');
+    }
+    document.body.removeChild(ta);
+  });
+
+  $('howto-open').addEventListener('click', () => $('howto').showModal());
+  $('howto-close').addEventListener('click', () => $('howto').close());
+
+  // ---------- 操作 ----------
+  let dragId = null, joyX0 = 0, joyY0 = 0;
+  function input(){
+    if (dragId !== null){
+      const m = Math.hypot(stick.x, stick.y);
+      return m < JOY_DEAD ? { x:0, y:0 } : stick;
+    }
+    return { x:(keys.right ? 1 : 0) - (keys.left ? 1 : 0), y:(keys.up ? 1 : 0) - (keys.down ? 1 : 0) };
+  }
+  function endJoy(){
+    dragId = null;
+    stick.x = stick.y = 0;
+    $('joy').classList.add('hidden');
+  }
+  cv.addEventListener('pointerdown', e => {
+    if (game !== 'playing' || dragId !== null) return;
+    e.preventDefault();
+    cv.setPointerCapture(e.pointerId);
+    dragId = e.pointerId;
+    const g = $('game').getBoundingClientRect();
+    joyX0 = e.clientX - g.left; joyY0 = e.clientY - g.top;
+    $('joy').style.left = joyX0 + 'px';
+    $('joy').style.top = joyY0 + 'px';
+    $('knob').style.transform = '';
+    $('joy').classList.remove('hidden');
+  });
+  cv.addEventListener('pointermove', e => {
+    if (e.pointerId !== dragId) return;
+    const g = $('game').getBoundingClientRect();
+    let dx = e.clientX - g.left - joyX0, dy = e.clientY - g.top - joyY0;
+    const m = Math.hypot(dx, dy);
+    if (m > JOY_R){ dx *= JOY_R / m; dy *= JOY_R / m; }
+    stick.x = dx / JOY_R; stick.y = -dy / JOY_R;
+    $('knob').style.transform = `translate(${dx}px, ${dy}px)`;
+  });
+  const endDrag = e => { if (e.pointerId === dragId) endJoy(); };
+  cv.addEventListener('pointerup', endDrag);
+  cv.addEventListener('pointercancel', endDrag);
+
+  document.addEventListener('keydown', e => {
+    if (game === 'over' && (e.key === ' ' || e.key === 'Enter')){ reset(); return; }
+    const k = e.key.toLowerCase();
+    if (k === 'arrowleft' || k === 'a') keys.left = true;
+    if (k === 'arrowright' || k === 'd') keys.right = true;
+    if (k === 'arrowup' || k === 'w') keys.up = true;
+    if (k === 'arrowdown' || k === 's') keys.down = true;
+  });
+  document.addEventListener('keyup', e => {
+    const k = e.key.toLowerCase();
+    if (k === 'arrowleft' || k === 'a') keys.left = false;
+    if (k === 'arrowright' || k === 'd') keys.right = false;
+    if (k === 'arrowup' || k === 'w') keys.up = false;
+    if (k === 'arrowdown' || k === 's') keys.down = false;
+  });
+  addEventListener('blur', () => { keys.left = keys.right = keys.up = keys.down = false; });
+
+  document.addEventListener('touchstart', e => { if (e.target === cv) e.preventDefault(); }, { passive:false });
+  document.addEventListener('touchmove', e => { if (dragId !== null) e.preventDefault(); }, { passive:false });
+  document.addEventListener('selectstart', e => e.preventDefault());
+  document.addEventListener('contextmenu', e => { if (e.target === cv) e.preventDefault(); });
+
+  function resize(){
+    const w = $('game').clientWidth, h = $('game').clientHeight;
+    renderer.setSize(w, h);
+    camera.aspect = w / h;
+    const vfov = 2 * Math.atan(Math.tan(CAM_HFOV / 2 * Math.PI / 180) / camera.aspect) * 180 / Math.PI;
+    camera.fov = clamp(vfov, 50, CAM_VFOV_MAX);
+    camera.updateProjectionMatrix();
+  }
+  resize();
+  addEventListener('resize', resize);
+
+  reset();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
